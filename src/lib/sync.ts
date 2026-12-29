@@ -6,8 +6,10 @@ import { syncReminder } from './reminders'
 import { allDocs, decode, enqueue, load, mergeCounters, renumber, setFetchRemote, setOnDirty, settled, type Counters } from './store'
 import { getAccount, openAccount, rewrapFor, type Account } from './vault'
 
-const API = (import.meta.env.VITE_API_URL ?? '').replace(/\/$/, '')
-export const hasServer = API !== ''
+const target: string = import.meta.env.VITE_API_URL ?? ''
+export const hasServer = target !== ''
+/** « self » : l'API est à la même adresse que l'application (version installée depuis le navigateur). */
+const API = target === 'self' ? '' : target.replace(/\/$/, '')
 
 export class ApiError extends Error {
   constructor(public code: string, message: string) { super(message) }
@@ -40,15 +42,17 @@ export async function login(email: string, secret: string, kind: 'pw' | 'rec') {
   await openAccount({ email, salt, keys: r.keys }, by, kind)
   await secure.set('token', r.token)
 }
-/** `proof` : mot de passe actuel ou clé de secours. */
-export async function changePassword(proof: string, kind: 'pw' | 'rec', next: string) {
+/** `proof` : mot de passe actuel ou clé de secours. Change aussi l'adresse et la clé de secours si elles sont données. */
+export async function changePassword(proof: string, kind: 'pw' | 'rec', next: string, email?: string, recovery?: string) {
   const acc = (await getAccount())!
   const by = kind === 'pw' ? await fromPassword(proof, unb64(acc.salt)) : await fromRecovery(proof)
   await openAccount(acc, by, kind)
-  const r = await rewrapFor(next)
+  const r = await rewrapFor(next, email, recovery)
   if (!acc.pending) {
-    await call('setPassword', { email: acc.email, kind, proof: by.auth, salt: r.next.salt, auth: r.auth, keys: r.next.keys })
-    const s = await call('login', { email: acc.email, kind: 'pw', auth: r.auth })
+    await call('setPassword', { email: acc.email, kind, proof: by.auth, salt: r.next.salt, auth: r.auth, keys: r.next.keys, newEmail: r.next.email, recAuth: r.recAuth })
+    // Enregistré avant la reconnexion : si le réseau coupe ici, le téléphone connaît déjà les nouveaux identifiants.
+    await setMeta('account', r.next)
+    const s = await call('login', { email: r.next.email, kind: 'pw', auth: r.auth })
     await secure.set('token', s.token)
   }
   await setMeta('account', r.next)

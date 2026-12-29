@@ -1,7 +1,7 @@
 // Vrai Postgres (PGlite) et stockage en mémoire, pour tester serveur et téléphone ensemble.
 import { PGlite } from '@electric-sql/pglite'
 import { readFileSync } from 'node:fs'
-import { makeHandler, type Deps } from '../server/src/app'
+import { makeHandler, type Deps } from '../server/src/app.ts'
 
 // Un seul Postgres par fichier de tests, vidé entre chaque test.
 const shared = (async () => {

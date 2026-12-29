@@ -19,7 +19,13 @@ const PAGE = 100
 const SESSION = '180 days'
 
 class Fail extends Error {
-  constructor(public status: number, public code: string, message: string) { super(message) }
+  status: number
+  code: string
+  constructor(status: number, code: string, message: string) {
+    super(message)
+    this.status = status
+    this.code = code
+  }
 }
 const bad = (m = 'Requête invalide.') => new Fail(400, 'BAD', m)
 
@@ -109,10 +115,13 @@ export function makeHandler(d: Deps) {
       const u = await identify(email(b.email), b.kind, b.auth)
       return { token: await session(u.id), keys: u.keys }
     },
+    /** Change le mot de passe et, si demandé, l'adresse et la clé de secours. */
     async setPassword(b) {
-      const next = [str(b.salt, 50), hash(str(b.auth, 100)), JSON.stringify(wrapped(b.keys))]
+      const next = [str(b.salt, 50), hash(str(b.auth, 100)), JSON.stringify(wrapped(b.keys)), b.newEmail ? email(b.newEmail) : null, b.recAuth ? hash(str(b.recAuth, 100)) : null]
       const u = await identify(email(b.email), b.kind, b.proof)
-      await q('update users set salt = $2, auth_hash = $3, keys = $4::jsonb where id = $1', [u.id, ...next])
+      const { rows: [taken] } = await q('select 1 from users where email = $1 and id <> $2', [next[3], u.id])
+      if (taken) throw new Fail(409, 'EXISTS', 'Cette adresse est déjà utilisée.')
+      await q('update users set salt = $2, auth_hash = $3, keys = $4::jsonb, email = coalesce($5, email), rec_hash = coalesce($6, rec_hash) where id = $1', [u.id, ...next])
       await q('delete from sessions where user_id = $1', [u.id])
       return {}
     },

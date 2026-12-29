@@ -108,6 +108,13 @@ test('code oublié : mot de passe ou clé de secours, puis nouveau code', async 
   const b = await phone()
   await expect(b.sync.login('moi@test.fr', 'motdepasse', 'pw')).rejects.toThrow()
   await b.sync.login('moi@test.fr', 'nouveau-mdp', 'pw')
+  // Paramètres : nouvelle adresse et nouvelle clé de secours, même mot de passe.
+  await b.sync.changePassword('nouveau-mdp', 'pw', 'nouveau-mdp', 'Neuf@test.fr', 'ABCD-EFGH-JKMN-PQRS-TVWX-YZ23')
+  const c = await phone()
+  await expect(c.sync.login('neuf@test.fr', code, 'rec')).rejects.toThrow()
+  await expect(c.sync.login('moi@test.fr', 'nouveau-mdp', 'pw')).rejects.toThrow()
+  await c.sync.login('neuf@test.fr', 'abcd efgh jkmn pqrs tvwx yz23', 'rec')
+  await c.sync.login('neuf@test.fr', 'nouveau-mdp', 'pw')
 })
 
 test('conflit entre deux téléphones : la dernière modification gagne, sans perte de dossier', async () => {

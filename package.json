@@ -4,9 +4,11 @@
   "version": "1.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
-    "test": "vitest run"
+    "dev": "node scripts/pdfjs.mjs && vite",
+    "build": "node scripts/pdfjs.mjs && tsc --noEmit && vite build",
+    "test": "vitest run",
+    "android": "npm run build && cap sync android",
+    "deploy": "node server/scripts/deploy.mjs"
   },
   "dependencies": {
     "@capacitor/android": "^9.2.1",

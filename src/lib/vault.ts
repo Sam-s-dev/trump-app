@@ -2,7 +2,7 @@
 // PK n'existe en mémoire qu'entre un déverrouillage et le verrouillage suivant.
 import { aesKey, b64, fromPassword, fromRecovery, newRecoveryCode, open, pinKey, random, seal, unb64, type Bytes } from './crypto'
 import { db, getMeta, setMeta } from './db'
-import { bio, secure } from './native'
+import { bio, isNative, secure } from './native'
 
 export interface WrappedKeys {
   mkPw: string
@@ -47,7 +47,9 @@ async function setPk(raw: Bytes) {
 async function setMk(raw: Bytes) {
   mkRaw = raw
   mk = await aesKey(raw)
-  await secure.set('mk', b64(raw))
+  // Android : coffre matériel. Navigateur : clé non exportable, utilisable mais illisible.
+  if (isNative) await secure.set('mk', b64(raw))
+  else await setMeta('mk', mk)
 }
 
 export const getAccount = () => getMeta<Account>('account')
@@ -55,10 +57,15 @@ export const getAccount = () => getMeta<Account>('account')
 export type Stage = 'welcome' | 'reauth' | 'pin' | 'ready'
 export async function boot(): Promise<Stage> {
   if (!(await getAccount())) return 'welcome'
-  const raw = await secure.get('mk').catch(() => null)
-  if (!raw) return 'reauth'
-  mkRaw = unb64(raw)
-  mk = await aesKey(mkRaw)
+  if (isNative) {
+    const raw = await secure.get('mk').catch(() => null)
+    if (!raw) return 'reauth'
+    mkRaw = unb64(raw)
+    mk = await aesKey(mkRaw)
+  } else {
+    mk = (await getMeta<CryptoKey>('mk')) ?? null
+    if (!mk) return 'reauth'
+  }
   return (await getMeta('pin')) ? 'ready' : 'pin'
 }
 
@@ -101,7 +108,7 @@ export async function verifyIdentity(secret: string, kind: 'pw' | 'rec') {
 }
 
 /** Prépare de nouvelles enveloppes pour un nouveau mot de passe. Demande un coffre ouvert. */
-export async function rewrapFor(password: string) {
+export async function rewrapFor(password: string, email?: string, recovery?: string) {
   if (!mkRaw || !pkRaw) throw new Error('Déverrouillez d’abord les dossiers privés.')
   const acc = (await getAccount())!
   const salt = random(16)
@@ -111,8 +118,14 @@ export async function rewrapFor(password: string) {
     salt: b64(salt),
     keys: { ...acc.keys, mkPw: b64(await seal(pw.key, mkRaw)), pkPw: b64(await seal(pw.key, pkRaw)) },
   }
-  if (next.pending) next.pending = { ...next.pending, auth: pw.auth }
-  return { next, auth: pw.auth }
+  if (email) next.email = email.trim().toLowerCase()
+  const rec = recovery ? await fromRecovery(recovery) : null
+  if (rec) {
+    next.keys.mkRec = b64(await seal(rec.key, mkRaw))
+    next.keys.pkRec = b64(await seal(rec.key, pkRaw))
+  }
+  if (next.pending) next.pending = { auth: pw.auth, recAuth: rec?.auth ?? next.pending.recAuth }
+  return { next, auth: pw.auth, recAuth: rec?.auth }
 }
 
 // ── Code secret ────────────────────────────────────────────────────────────
