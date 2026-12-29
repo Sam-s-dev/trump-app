@@ -1,0 +1,12 @@
+node_modules/
+dist/
+.env*
+!.env.example
+.vercel/
+*.keystore
+*.jks
+keystore.properties
+*.apk
+# Documents du client : restent sur ce PC, le dépôt est public
+/*.pdf
+/*.jpg
