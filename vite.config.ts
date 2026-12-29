@@ -14,7 +14,7 @@ function offline() {
     closeBundle() {
       const files = readdirSync(dir, { recursive: true, withFileTypes: true })
         .filter((f) => f.isFile() && !/^(sw\.js|LICENSE.*)$|cyrillic|greek|vietnamese/.test(f.name))
-        .map((f) => join(f.parentPath, f.name)).sort()
+        .map((f) => join(f.parentPath, f.name)).filter((f) => !/[\\/]cmaps[\\/]/.test(f)).sort()
       const hash = createHash('sha256')
       for (const f of files) hash.update(readFileSync(f))
       const urls = files.map((f) => '/' + relative(dir, f).replaceAll('\\', '/')).map((u) => (u === '/index.html' ? '/' : u))

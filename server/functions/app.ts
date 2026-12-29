@@ -22,6 +22,7 @@ const api = makeHandler({
     id: env('AWS_ACCESS_KEY_ID'), secret: env('AWS_SECRET_ACCESS_KEY'),
   }),
   secret: env('APP_SECRET'),
+  setupKey: env('APP_SECRET'),
   maxUsers: 1,
   quota: 4500 * 1024 * 1024, // sous les 5 Go gratuits de Neon
 })

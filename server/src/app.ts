@@ -11,6 +11,8 @@ export interface Deps {
   storage: Storage
   secret: string
   maxUsers: number
+  /** Si définie, créer un compte exige cette clé (connue du seul PC de déploiement). */
+  setupKey?: string
   quota: number // octets de fichiers par compte
 }
 
@@ -97,6 +99,7 @@ export function makeHandler(d: Deps) {
       return { salt: u?.salt ?? createHmac('sha256', d.secret).update(mail).digest().subarray(0, 16).toString('base64') }
     },
     async register(b) {
+      if (d.setupKey && sha(String(b.setup)) !== sha(d.setupKey)) throw new Fail(403, 'CLOSED', 'Les inscriptions sont fermées.')
       const v = [email(b.email), str(b.salt, 50), hash(str(b.auth, 100)), hash(str(b.recAuth, 100)), JSON.stringify(wrapped(b.keys)), d.maxUsers]
       const { rows: [same] } = await q('select * from users where email = $1', [v[0]])
       if (same) {

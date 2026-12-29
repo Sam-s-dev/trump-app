@@ -94,3 +94,9 @@ test('la récupération par pages ne saute rien', async () => {
   await s.rpc('push', { doc: doc(uid()), counters: { 2026: 5 } }, t)
   expect((await s.rpc('pull', { since }, t)).counters).toEqual({ 2026: 230 })
 })
+test('avec une clé d’installation, personne d’autre ne peut créer le compte', async () => {
+  const x = await testServer({ setupKey: 'cle' })
+  expect((await x.rpc('register', acc)).code).toBe('CLOSED')
+  expect((await x.rpc('register', { ...acc, setup: 'autre' })).code).toBe('CLOSED')
+  expect((await x.rpc('register', { ...acc, setup: 'cle' })).token).toBeTruthy()
+})

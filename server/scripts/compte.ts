@@ -1,5 +1,5 @@
 // Crée le compte unique du client. Rien n'est écrit dans le code : le mot de passe est lu dans l'environnement.
-//   WARNOX_API=https://... WARNOX_EMAIL=... WARNOX_PASSWORD=... node scripts/compte.ts
+//   WARNOX_API=https://... WARNOX_EMAIL=... WARNOX_PASSWORD=... node --env-file=.env scripts/compte.ts
 import { b64, fromPassword, fromRecovery, newRecoveryCode, random, seal, type Bytes } from '../../src/lib/crypto.ts'
 
 const env = (k: string) => { const v = process.env[k]; if (!v) throw new Error(`Variable manquante : ${k}`); return v }
@@ -11,7 +11,7 @@ const wrap = async (k: CryptoKey, r: Bytes) => b64(await seal(k, r))
 const res = await fetch(env('WARNOX_API').replace(/\/$/, '') + '/api/rpc', {
   method: 'POST', headers: { 'content-type': 'application/json' },
   body: JSON.stringify({
-    op: 'register', email: env('WARNOX_EMAIL'), salt: b64(salt), auth: pw.auth, recAuth: rec.auth,
+    op: 'register', setup: env('APP_SECRET'), email: env('WARNOX_EMAIL'), salt: b64(salt), auth: pw.auth, recAuth: rec.auth,
     keys: { mkPw: await wrap(pw.key, mk), pkPw: await wrap(pw.key, pk), mkRec: await wrap(rec.key, mk), pkRec: await wrap(rec.key, pk) },
   }),
 })
