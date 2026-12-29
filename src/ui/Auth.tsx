@@ -38,6 +38,7 @@ export function Welcome({ onCreated, onLogged }: { onCreated: (code: string) => 
       <img src={img} alt="" className="loginimg" />
       <form onSubmit={(e) => { e.preventDefault(); void go() }}>
         <h1>WARNOX</h1>
+        {mode !== 'rec' && <p className="pitch">Scannez, traitez et classez vos dossiers, puis relisez-les page après page, comme un livre. Vos documents sont chiffrés, sauvegardés et toujours à portée de main, même sans réseau.</p>}
         <p className="soft">{mode === 'create' ? 'Créez votre compte. Il protège vos dossiers et permet de les retrouver sur un autre téléphone.' : mode === 'rec' ? 'Entrez votre clé de secours et choisissez un nouveau mot de passe.' : 'Connectez-vous pour retrouver vos dossiers.'}</p>
         <label>Adresse e-mail<input type="email" autoComplete="username" autoCapitalize="none" value={email} onChange={(e) => setEmail(e.target.value)} required /></label>
         {mode === 'rec' && <label>Clé de secours<input autoComplete="off" autoCapitalize="characters" value={rec} onChange={(e) => setRec(e.target.value)} required /></label>}

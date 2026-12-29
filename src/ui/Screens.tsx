@@ -1,13 +1,13 @@
 import { useEffect, useMemo, useState } from 'react'
 import { bio, isNative } from '../lib/native'
-import { countPages } from '../lib/pages'
+import { countPages, prepareText } from '../lib/pages'
 import { askReminderPermission } from '../lib/reminders'
 import { classify, destroy, frDate, load, markTreated, reopen, restore, search, startWork, STATE_LABEL, trash, TRASH_DAYS, update, useDocs, type Doc, type State } from '../lib/store'
 import { newRecoveryCode } from '../lib/crypto'
 import { changePassword, login, syncNow, useSync, type SyncState } from '../lib/sync'
 import { enableBio, getAccount, isUnlocked, lock, wipeDevice, type Account } from '../lib/vault'
 import { getMeta, setMeta } from '../lib/db'
-import { attempt, Btn, colorName, Empty, fmtDay, fmtTime, Icon, IconBtn, nav, Sheet, toast, Top, type IconName } from './kit'
+import { attempt, Btn, colorName, COLORS, Empty, fmtDay, fmtTime, Icon, IconBtn, nav, Sheet, toast, Top, type IconName } from './kit'
 import { askPin, ChoosePin, Locked } from './Lock'
 
 const alive = (d: Doc) => !d.deletedAt
@@ -187,25 +187,68 @@ function Remind({ d, onClose }: { d: Doc; onClose: () => void }) {
   )
 }
 
+const day = (back = 0) => { const d = new Date(); d.setDate(d.getDate() - back); return isoOf(d) }
+const isoOf = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+const PERIODS: [string, () => [string, string]][] = [
+  ['Aujourd’hui', () => [day(), day()]],
+  ['7 derniers jours', () => [day(6), day()]],
+  ['Ce mois-ci', () => [day().slice(0, 8) + '01', day()]],
+  ['Mois dernier', () => { const d = new Date(); return [isoOf(new Date(d.getFullYear(), d.getMonth() - 1, 1)), isoOf(new Date(d.getFullYear(), d.getMonth(), 0))] }],
+  ['Cette année', () => [day().slice(0, 4) + '-01-01', day()]],
+]
+const NONE = { text: '', state: '' as State | '', space: '' as '' | 'public' | 'prive', category: '', color: '', from: '', to: '', by: 'arrived' as 'arrived' | 'treated' }
+
 export function Search() {
   const docs = useDocs()
-  const [q, set] = useState({ text: '', state: '' as State | '', category: '', from: '', to: '' })
+  const [q, set] = useState(NONE)
   const [more, setMore] = useState(false)
-  const cats = [...new Set(docs.map((d) => d.body?.category).filter(Boolean))] as string[]
-  const used = q.text.trim() || q.state || q.category || q.from || q.to
-  const res = used ? search(docs, { text: q.text, state: q.state || undefined, category: q.category || undefined, from: q.from || undefined, to: q.to || undefined }) : []
+  const [ready, setReady] = useState(0)
+  const [reading, setReading] = useState(false)
+  const up = (p: Partial<typeof NONE>) => set((o) => ({ ...o, ...p }))
+  const typed = q.text.trim().length > 1
+  // Le texte des documents est préparé dès la première frappe, puis reste prêt.
+  const wanted = docs.filter((d) => d.body && !d.deletedAt).map((d) => d.id).join()
+  useEffect(() => {
+    if (!typed) return
+    let on = true
+    setReading(true)
+    void (async () => {
+      for (const id of wanted.split(',').filter(Boolean)) {
+        if (!on) return
+        await prepareText(id).catch((e) => console.error('texte', e))
+        if (on) setReady((n) => n + 1)
+      }
+      if (on) setReading(false)
+    })()
+    return () => { on = false }
+  }, [typed, wanted])
+  const cats = [...new Set(docs.map((d) => d.body?.category).filter(Boolean))].sort() as string[]
+  const { text: _, by: __, ...filters } = q
+  const active = Object.values(filters).filter(Boolean).length
+  const used = q.text.trim() || active
+  const res = useMemo(() => (used ? search(docs, { text: q.text, state: q.state || undefined, space: q.space || undefined, category: q.category || undefined, color: q.color || undefined, from: q.from || undefined, to: q.to || undefined, by: q.by }) : []), [docs, q, used, ready])
+  const period = PERIODS.find(([, f]) => { const [a, b] = f(); return q.from === a && q.to === b })?.[0]
   return (
     <>
-      <Top title="Recherche" />
+      <Top title="Recherche">{!!used && <button type="button" className="link" onClick={() => { set(NONE); setMore(false) }}>Effacer</button>}</Top>
       <div className="main">
-        <div className="find"><Icon n="search" /><input type="search" aria-label="Rechercher" placeholder="Titre, numéro, expéditeur, date" value={q.text} onChange={(e) => set({ ...q, text: e.target.value })} /></div>
-        <div className="chips">{(['arrive', 'encours', 'traite'] as State[]).map((s) => <button key={s} type="button" aria-pressed={q.state === s} onClick={() => set({ ...q, state: q.state === s ? '' : s })}>{STATE_LABEL[s]}</button>)}<button type="button" aria-pressed={more} onClick={() => { setMore(!more); if (more) set({ ...q, category: '', from: '', to: '' }) }}>Plus de critères</button></div>
+        <div className="find"><Icon n="search" /><input type="search" aria-label="Rechercher" placeholder="Mots, titre, numéro, expéditeur" enterKeyHint="search" value={q.text} onChange={(e) => up({ text: e.target.value })} /></div>
+        <div className="chips scrollx" role="group" aria-label="Période">{PERIODS.map(([n, f]) => <button key={n} type="button" aria-pressed={period === n} onClick={() => { const [a, b] = f(); up(period === n ? { from: '', to: '' } : { from: a, to: b }) }}>{n}</button>)}</div>
+        <button type="button" className="row filters" aria-expanded={more} onClick={() => setMore(!more)}><span>Plus de critères{active > 0 && ` (${active} actif${active > 1 ? 's' : ''})`}</span><Icon n={more ? 'close' : 'add'} size={20} /></button>
         {more && <div className="grow">
-          <label>Catégorie<select value={q.category} onChange={(e) => set({ ...q, category: e.target.value })}><option value="">Toutes</option>{cats.map((c) => <option key={c}>{c}</option>)}</select></label>
-          <div className="two"><label>Arrivé depuis le<input type="date" value={q.from} onChange={(e) => set({ ...q, from: e.target.value })} /></label><label>jusqu’au<input type="date" value={q.to} onChange={(e) => set({ ...q, to: e.target.value })} /></label></div>
+          <div className="two"><label>Du<input type="date" value={q.from} max={q.to || undefined} onChange={(e) => up({ from: e.target.value })} /></label><label>Au<input type="date" value={q.to} min={q.from || undefined} onChange={(e) => up({ to: e.target.value })} /></label></div>
+          <label>Selon<select value={q.by} onChange={(e) => up({ by: e.target.value as 'arrived' })}><option value="arrived">la date d’arrivée</option><option value="treated">la date de traitement</option></select></label>
+          <div className="two"><label>État<select value={q.state} onChange={(e) => up({ state: e.target.value as State })}><option value="">Tous</option>{(['arrive', 'encours', 'traite'] as State[]).map((x) => <option key={x} value={x}>{STATE_LABEL[x]}</option>)}</select></label>
+            <label>Rangé dans<select value={q.space} onChange={(e) => up({ space: e.target.value as 'public' })}><option value="">Partout</option><option value="public">Publics</option><option value="prive">Privés</option></select></label></div>
+          <div className="two"><label>Catégorie<select value={q.category} onChange={(e) => up({ category: e.target.value })}><option value="">Toutes</option>{cats.map((c) => <option key={c}>{c}</option>)}</select></label>
+            <label>Couleur<select value={q.color} onChange={(e) => up({ color: e.target.value })}><option value="">Toutes</option>{COLORS.map(([c, n]) => <option key={c} value={c}>{n}</option>)}</select></label></div>
         </div>}
-        {res.map((d) => <Row key={d.id} d={d} />)}
-        {used && !res.length && <Empty n="search">Aucun dossier ne correspond.{!isUnlocked() && ' Les titres des dossiers privés ne sont pas cherchés tant que l’espace privé est verrouillé.'}</Empty>}
+        {!!used && <p className="soft count" role="status">{res.length ? `${res.length} dossier${res.length > 1 ? 's' : ''}` : ''}{reading && typed ? `${res.length ? ' · ' : ''}Lecture des documents…` : ''}</p>}
+        {res.map((h) => <div key={h.doc.id}><Row d={h.doc} />
+          {h.page !== undefined && <button type="button" className="hit" onClick={() => nav.push({ n: 'book', id: h.doc.id, page: h.page })}><b>Page {h.page + 1}</b>{h.count! > 1 && ` et ${h.count! - 1} autre${h.count! > 2 ? 's' : ''}`}<span>{h.before}<mark>{h.match}</mark>{h.after}</span></button>}</div>)}
+        {!used && <Empty n="search">Cherchez un mot écrit dans un PDF ou un Word, un titre, un numéro ou un expéditeur. Mettez des guillemets pour une expression exacte.</Empty>}
+        {!!used && !res.length && !reading && <Empty n="search">Aucun dossier ne correspond.</Empty>}
+        {!!used && !isUnlocked() && docs.some((d) => d.space === 'prive' && !d.deletedAt) && <Btn kind="quiet" n="lock" onClick={() => void unlocked('Chercher dans Privés', 'Entrez votre code pour inclure les dossiers privés.')}>Chercher aussi dans les dossiers privés</Btn>}
       </div>
     </>
   )

@@ -6,7 +6,7 @@ const config: CapacitorConfig = {
   webDir: 'dist',
   android: { allowMixedContent: false },
   plugins: {
-    LocalNotifications: { smallIcon: 'ic_stat_warnox', iconColor: '#0F4C45' },
+    LocalNotifications: { smallIcon: 'ic_stat_warnox', iconColor: '#21392F' },
   },
 }
 export default config

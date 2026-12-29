@@ -3,7 +3,7 @@ import * as pdfjs from 'pdfjs-dist/legacy/build/pdf.mjs'
 import workerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'
 import type { PDFDocumentProxy } from 'pdfjs-dist'
 import type { Bytes } from './crypto'
-import { readFile, type Body, type FileRef, type NewFile } from './store'
+import { fold, getDoc, readFile, saveText, words, type Body, type FileRef, type NewFile } from './store'
 
 pdfjs.GlobalWorkerOptions.workerSrc = workerUrl
 const MAX_BYTES = 58 * 1024 * 1024
@@ -68,6 +68,7 @@ export async function importFile(f: File): Promise<NewFile[]> {
 }
 
 // ── Word → PDF, entièrement sur le téléphone ───────────────────────────────
+interface Sheet { jpg: Bytes; w: number; h: number; pw: number; ph: number; text: string[] }
 async function wordToPdf(f: File): Promise<{ pdf: Bytes; pages: number }> {
   const { renderAsync } = await import('docx-preview')
   const host = document.createElement('div')
@@ -81,7 +82,7 @@ async function wordToPdf(f: File): Promise<{ pdf: Bytes; pages: number }> {
     await document.fonts.ready
     await Promise.all([...body.querySelectorAll('img')].map((i) => i.decode().catch(() => {})))
     const css = [...styles.querySelectorAll('style')].map((s) => s.textContent).join('\n')
-    const out: { jpg: Bytes; w: number; h: number; pw: number; ph: number }[] = []
+    const out: Sheet[] = []
     for (const sec of body.querySelectorAll<HTMLElement>('section')) {
       const box = sec.getBoundingClientRect()
       const cs = getComputedStyle(sec)
@@ -99,7 +100,8 @@ async function wordToPdf(f: File): Promise<{ pdf: Bytes; pages: number }> {
           for (const l of lines) if (l.top < end && l.bottom > end && l.top > top + room * 0.5) end = l.top
           if (!lines.some((l) => l.top >= end - 1)) end = box.height
         } else end = box.height
-        out.push(await slice(xml, css, w, Math.min(end - top, room), top, pageH, head))
+        const text = lines.filter((l) => l.text && l.top >= top - 1 && l.top < end - 1).reverse().map((l) => l.text!)
+        out.push({ ...(await slice(xml, css, w, Math.min(end - top, room), top, pageH, head)), text })
         if (end >= box.height) break
         top = end
       }
@@ -114,12 +116,24 @@ async function wordToPdf(f: File): Promise<{ pdf: Bytes; pages: number }> {
   }
 }
 function lineBoxes(el: HTMLElement, y0: number) {
-  const out: { top: number; bottom: number }[] = []
+  const out: { top: number; bottom: number; text?: string }[] = []
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT)
   const r = document.createRange()
   while (walk.nextNode()) {
     r.selectNodeContents(walk.currentNode)
-    for (const b of r.getClientRects()) if (b.height) out.push({ top: b.top - y0, bottom: b.bottom - y0 })
+    const boxes = [...r.getClientRects()].filter((b) => b.height)
+    const s = walk.currentNode.nodeValue ?? ''
+    if (boxes.length < 2) { if (boxes[0]) out.push({ top: boxes[0].top - y0, bottom: boxes[0].bottom - y0, text: s }); continue }
+    for (const b of boxes) out.push({ top: b.top - y0, bottom: b.bottom - y0 })
+    // Paragraphe sur plusieurs lignes : chaque mot est rattaché à sa ligne, pour retrouver la bonne page.
+    let line: { top: number; bottom: number; text: string } | null = null
+    for (const m of s.matchAll(/\S+\s*/g)) {
+      r.setStart(walk.currentNode, m.index)
+      r.setEnd(walk.currentNode, m.index + 1)
+      const b = r.getBoundingClientRect()
+      if (!line || Math.abs(b.top - y0 - line.top) > 2) out.push((line = { top: b.top - y0, bottom: b.bottom - y0, text: '' }))
+      line.text += m[0]
+    }
   }
   for (const i of el.querySelectorAll('img, svg')) {
     const b = i.getBoundingClientRect()
@@ -137,7 +151,10 @@ async function slice(xml: string, css: string, w: number, h: number, top: number
   g.drawImage(img, 0, head * k, w * k, h * k)
   return { jpg: await toJpeg(c, 0.88), w: c.width, h: c.height, pw: w * 0.75, ph: pageH * 0.75 }
 }
-function imagesToPdf(list: { jpg: Bytes; w: number; h: number; pw: number; ph: number }[]): Bytes {
+/** Texte invisible posé sous l'image, pour que la recherche trouve les mots des documents Word. */
+const ANSI: Record<string, number> = { '€': 128, '…': 133, 'Œ': 140, '‘': 145, '’': 146, '“': 147, '”': 148, '–': 150, '—': 151, 'œ': 156 }
+const hex = (s: string) => [...s.normalize('NFC')].map((c) => { const n = ANSI[c] ?? c.charCodeAt(0); return (n < 256 && n >= 32 ? n : 32).toString(16).padStart(2, '0') }).join('')
+function imagesToPdf(list: Sheet[]): Bytes {
   const te = new TextEncoder()
   const parts: Uint8Array[] = []
   const offs: number[] = []
@@ -158,8 +175,8 @@ function imagesToPdf(list: { jpg: Bytes; w: number; h: number; pw: number; ph: n
   obj(2, () => put(`<</Type/Pages/Count ${list.length}/Kids[${list.map((_, i) => `${3 + i * 3} 0 R`).join(' ')}]>>`))
   list.forEach((p, i) => {
     const n = 3 + i * 3
-    const draw = `q ${p.pw.toFixed(2)} 0 0 ${p.ph.toFixed(2)} 0 0 cm /I Do Q`
-    obj(n, () => put(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${p.pw.toFixed(2)} ${p.ph.toFixed(2)}]/Contents ${n + 1} 0 R/Resources<</XObject<</I ${n + 2} 0 R>>>>>>`))
+    const draw = `q ${p.pw.toFixed(2)} 0 0 ${p.ph.toFixed(2)} 0 0 cm /I Do Q BT 3 Tr /F 6 Tf 7 TL 20 ${(p.ph - 20).toFixed(0)} Td ${p.text.map((t) => `<${hex(t + ' ')}> Tj T*`).join(' ')} ET`
+    obj(n, () => put(`<</Type/Page/Parent 2 0 R/MediaBox[0 0 ${p.pw.toFixed(2)} ${p.ph.toFixed(2)}]/Contents ${n + 1} 0 R/Resources<</XObject<</I ${n + 2} 0 R>>/Font<</F<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>>>>>>>`))
     obj(n + 1, () => put(`<</Length ${draw.length}>>stream\n${draw}\nendstream`))
     obj(n + 2, () => {
       put(`<</Type/XObject/Subtype/Image/Width ${p.w}/Height ${p.h}/ColorSpace/DeviceRGB/BitsPerComponent 8/Filter/DCTDecode/Length ${p.jpg.length}>>stream\n`)
@@ -227,7 +244,7 @@ export async function straighten(data: Bytes, q: Quad, turns: number): Promise<B
 // ── Lecture ────────────────────────────────────────────────────────────────
 export interface PageRef { key: string; file: FileRef; index: number }
 export const pagesOf = (b: Body): PageRef[] =>
-  b.files.filter((f) => f.kind !== 'word').flatMap((f) => Array.from({ length: f.pages }, (_, i) => ({ key: `${f.id}:${i}`, file: f, index: i })))
+  b.files.filter((f) => f.kind === 'image' || f.kind === 'pdf').flatMap((f) => Array.from({ length: f.pages }, (_, i) => ({ key: `${f.id}:${i}`, file: f, index: i })))
 export const countPages = (b: Body | null) => b?.files.reduce((n, f) => n + f.pages, 0) ?? 0
 
 /** Un livre ouvert. Les PDF restent ouverts ; chaque page n'est dessinée que lorsqu'on s'en approche. */
@@ -312,4 +329,47 @@ export class OpenBook {
     for (const p of this.pdfs.values()) p.then((d) => d.loadingTask.destroy()).catch(() => {})
     this.pdfs.clear()
   }
+}
+
+// ── Mots des documents, pour la recherche ──────────────────────────────────
+const sigOf = (b: Body) => b.files.filter((f) => f.kind === 'pdf').map((f) => f.id).join()
+const jobs = new Map<string, Promise<void>>()
+/** Prépare le texte d'un dossier : relu s'il existe déjà, sinon extrait une seule fois puis gardé chiffré. */
+export function prepareText(id: string): Promise<void> {
+  const d = getDoc(id)
+  if (!d?.body || words.get(id)?.sig === sigOf(d.body)) return Promise.resolve()
+  const busy = jobs.get(id)
+  if (busy) return busy
+  const job = readText(id, d.body).finally(() => jobs.delete(id))
+  jobs.set(id, job)
+  return job
+}
+async function readText(id: string, body: Body) {
+  const sig = sigOf(body)
+  const pages = pagesOf(body)
+  let texts: Record<string, string> = {}
+  const ready = body.files.find((f) => f.kind === 'text' && f.name === sig)
+  if (ready) texts = JSON.parse(new TextDecoder().decode(await readFile(id, ready.id)))
+  else if (sig) {
+    for (const f of body.files.filter((x) => x.kind === 'pdf')) {
+      const pdf = await openPdf(await readFile(id, f.id))
+      try {
+        for (let i = 0; i < pdf.numPages; i++) {
+          if (!getDoc(id)?.body) return // verrouillé ou supprimé entre-temps
+          const page = await pdf.getPage(i + 1)
+          const c = await page.getTextContent()
+          const t = c.items.map((x) => ('str' in x ? x.str + (x.hasEOL ? ' ' : '') : '')).join('')
+          texts[`${f.id}:${i}`] = t.replace(/-\s+(?=\p{Ll})/gu, '').replace(/\s+/g, ' ').trim().normalize('NFC')
+          page.cleanup()
+        }
+      } finally {
+        void pdf.loadingTask.destroy()
+      }
+    }
+    const now = getDoc(id)?.body
+    if (!now || sigOf(now) !== sig) return
+    await saveText(id, sig, new TextEncoder().encode(JSON.stringify(texts)) as Bytes)
+  }
+  if (!getDoc(id)?.body) return
+  words.set(id, { sig, pages: pages.map((p) => { const raw = texts[p.key] ?? ''; return { key: p.key, raw, low: fold(raw) } }) })
 }

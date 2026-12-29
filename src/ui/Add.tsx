@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { nativeScan } from '../lib/native'
-import { importFile, importImage, straighten, type Quad } from '../lib/pages'
+import { importFile, importImage, prepareText, straighten, type Quad } from '../lib/pages'
 import { addFiles, allDocs, createDoc, getDoc, update, useDocs, type Fiche, type NewFile } from '../lib/store'
 import { attempt, Btn, COLORS, Icon, IconBtn, isoToday, nav, toast, Top, useBack } from './kit'
 
@@ -65,7 +65,7 @@ export function AddScreen({ id, start }: { id?: string; start: 'scan' | 'import'
   if (editing) return <>{inputs}<Crop item={editing} onClose={() => setCrop(null)} onDone={(data) => { const f = { ...editing.f, data }; setItems((l) => l.map((x) => (x.id === editing.id ? { ...x, f, url: url(f) } : x))); setCrop(null) }} /></>
   if (fiche) return <FicheForm title="Nouveau dossier" onBack={() => setFiche(false)} submit="Enregistrer le dossier"
     initial={{ title: '', sender: '', arrivedAt: isoToday(), category: '', color: COLORS[0][0], note: '' }}
-    onSave={async (f) => { const d = await createDoc(f, all()); toast(`${getDoc(d)!.num} enregistré.`); nav.replace({ n: 'doc', id: d }) }} />
+    onSave={async (f) => { const d = await createDoc(f, all()); toast(`${getDoc(d)!.num} enregistré.`); void prepareText(d).catch((e) => console.error('texte', e)); nav.replace({ n: 'doc', id: d }) }} />
   const total = items.reduce((s, i) => s + i.f.pages, 0)
   return (
     <>

@@ -121,7 +121,7 @@ function Screen({ e, onWiped }: { e: Entry; onWiped: () => void }) {
     case 'settings': return <Settings onWiped={onWiped} />
     case 'doc': return <DocScreen id={e.id} />
     case 'edit': return <EditScreen id={e.id} />
-    case 'book': return <BookScreen id={e.id} />
+    case 'book': return <BookScreen id={e.id} page={e.page} />
     case 'add': return <AddScreen id={e.id} start={e.start} />
   }
 }

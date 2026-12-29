@@ -203,3 +203,31 @@ test('espace en ligne plein : la récupération des autres fichiers continue', a
   expect(await b.db.files.where('up').equals(0).count()).toBe(1)
   expect(await b.db.files.filter((f) => !f.data).count()).toBe(0)
 })
+
+test('recherche : mots des documents, expression exacte, période, et rien de privé une fois verrouillé', async () => {
+  const p = await phone()
+  await fresh(p)
+  const S = p.store
+  const a = await S.createDoc({ ...fiche('Bail'), arrivedAt: '2026-03-10' }, [])
+  const b = await S.createDoc({ ...fiche('Divorce'), arrivedAt: '2025-11-02' }, [])
+  const pages = (...t: string[]) => t.map((raw, i) => ({ key: 'f:' + i, raw, low: S.fold(raw) }))
+  const put = () => {
+    S.words.set(a, { sig: '', pages: pages('Page de garde', 'Le dépôt de garantie est restitué sous deux mois.') })
+    S.words.set(b, { sig: '', pages: pages('La garantie du jugement') })
+  }
+  put()
+  const ids = (q: any) => S.search(S.allDocs(), { text: '', ...q }).map((h) => h.doc.id).sort()
+  expect(ids({ text: 'GARANTIE depot' })).toEqual([a])
+  expect(S.search(S.allDocs(), { text: 'depot' })[0]).toMatchObject({ page: 1, match: 'dépôt' })
+  expect(ids({ text: '"dépôt de garantie"' })).toEqual([a])
+  expect(ids({ text: '« garantie de dépôt »' })).toEqual([])
+  expect(ids({ text: 'garantie mairie' })).toEqual([a, b].sort())
+  expect(ids({ from: '2026-01-01', to: '2026-12-31' })).toEqual([a])
+  await S.markTreated(b)
+  expect(ids({ by: 'treated', from: '2026-01-01' })).toHaveLength(1)
+  await S.classify(b, 'prive')
+  expect(ids({ text: 'jugement' })).toEqual([b])
+  p.vault.lock()
+  expect(S.words.has(b)).toBe(false)
+  expect(ids({ text: 'jugement' })).toEqual([])
+})

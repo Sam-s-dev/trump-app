@@ -94,8 +94,13 @@ try {
   await p.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); Object.defineProperty(document, 'hidden', { value: false, configurable: true }) })
   await btn('Privés').last().click(); await shot('15-prive-verrouille'); must(!(await p.content()).includes('Succession Martin'), 'titre privé visible verrouillé')
   await btn('Recherche', true).last().click(); await p.getByLabel('Rechercher').fill('succession'); await p.getByText('Aucun dossier ne correspond').waitFor(); await p.getByLabel('Rechercher').fill('0001'); await p.getByText('Dossier privé').first().waitFor(); await shot('16-recherche')
+  await p.getByLabel('Rechercher').fill('constats faits sur'); await p.locator('.hit').first().waitFor(); must(await p.locator('mark').first().textContent() === 'constats', 'mot trouvé dans le Word'); await shot('16b-recherche-mots')
+  await p.getByLabel('Rechercher').fill('"45. Le présent"'); await p.getByText('Page 3').waitFor(); await p.locator('.hit').click(); await p.locator('.pn', { hasText: '3 / 3' }).waitFor(); await p.waitForTimeout(600); await btn('Retour').last().click(); await p.waitForTimeout(600)
+  must(!(await p.getByLabel('Rechercher').fill('récapitule').then(() => p.waitForTimeout(500)).then(() => p.locator('.hit').count())), 'texte privé trouvé verrouillé')
+  await btn('Effacer', true).click(); await btn('Mois dernier').click(); await p.getByText('Aucun dossier ne correspond').waitFor(); await btn('Ce mois-ci').click(); await p.getByText('3 dossiers').waitFor(); await btn('Plus de critères').click(); await shot('16c-recherche-periode'); step('recherche par mots et période')
   await btn('Privés').last().click(); for (const x of ['000000', '258036']) { await p.waitForTimeout(500); await pin(x); await p.waitForTimeout(1500) }
-  await p.getByText('Dossiers privés').first().waitFor(); await p.getByText('Succession Martin').first().waitFor(); await shot('17-prive-ouvert'); step('verrouillage')
+  await p.getByText('Dossiers privés').first().waitFor(); await p.getByText('Succession Martin').first().waitFor(); await shot('17-prive-ouvert')
+  await btn('Recherche', true).last().click(); await p.getByLabel('Rechercher').fill('"Page 137."'); await p.getByText('Page 137', { exact: true }).waitFor({ timeout: 20000 }); await shot('17b-mot-dans-prive'); step('verrouillage')
   srv.ctl.online = true; await btn('Accueil').last().click(); await p.waitForTimeout(500); await shot('18-accueil')
   await btn('Paramètres').click(); await p.waitForTimeout(500); await p.locator('.scr:not([inert]) .row', { hasText: /Hors ligne|sauvegard/ }).first().click(); await p.getByText('Tout est sauvegardé').waitFor({ timeout: 40000 }); await shot('19-parametres')
   await btn('Changer mes identifiants').click(); await p.getByLabel('Adresse e-mail').fill('neuf@test.fr'); await p.getByLabel('Mot de passe actuel').fill('initial-1234'); await p.getByLabel('Nouveau mot de passe').fill('tout-nouveau-99'); await btn('Changer', true).click(); await p.getByText('Identifiants changés.').waitFor(); step('sauvegarde et identifiants changés')
@@ -105,7 +110,7 @@ try {
   await p.getByLabel('Tout est sauvegardé').waitFor({ timeout: 30000 }); await btn('Privés').last().click(); await p.waitForTimeout(400); await pin('147036'); await p.getByText('Succession Martin').first().click(); await btn('Lire', true).click(); await p.getByText('81 / 160').waitFor(); await p.waitForTimeout(800); await shot('20-nouveau-telephone'); step('tout est revenu sur le nouveau téléphone')
   // Mode avion total : le site ne répond plus, l'app installée doit s'ouvrir et lire quand même.
   await p.evaluate(() => navigator.serviceWorker.ready.then(() => true)); siteUp = false; await p.reload(); await p.getByText('Vos dossiers').waitFor()
-  await p.getByText('Rapport Word').click(); await btn('Lire', true).click(); await p.locator('.pn', { hasText: '1 / 3' }).waitFor(); await p.waitForTimeout(700); must(!(await p.locator('.leaf.under .wait').count()), 'lecture sans réseau'); step('app relancée et lue en mode avion')
+  await p.getByText('Rapport Word').click(); await btn('Lire', true).click(); await p.locator('.pn', { hasText: '3 / 3' }).waitFor(); await p.waitForTimeout(700); must(!(await p.locator('.leaf.under .wait').count()), 'lecture sans réseau'); step('app relancée et lue en mode avion')
   siteUp = true
 } catch (e) { console.log(e.message.slice(0, 900)); await A?.p.screenshot({ path: `${out}/echec.png` }); process.exitCode = 1 }
 { const m = JSON.parse(readFileSync('public/manifest.webmanifest')); for (const i of m.icons) must(Object.hasOwn(files, i.src), i.src) }

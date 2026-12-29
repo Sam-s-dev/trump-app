@@ -21,7 +21,7 @@ export interface Head {
 }
 export interface FileRef {
   id: string
-  kind: 'image' | 'pdf' | 'word' // word : original conservé, lu via sa version PDF
+  kind: 'image' | 'pdf' | 'word' | 'text' // word : original conservé ; text : mots du dossier, pour la recherche
   name: string
   pages: number
 }
@@ -225,6 +225,14 @@ export async function addFiles(id: string, files: NewFile[]) {
   await update(id, 'Pages ajoutées', (d) => void d.body.files.push(...refs))
 }
 
+/** Range le texte extrait à côté des pages, chiffré comme elles. `sig` dit de quels fichiers il vient. */
+export async function saveText(id: string, sig: string, data: Bytes) {
+  const dek = deks.get(id)
+  if (!dek) return
+  const [ref] = await sealFiles(id, dek, [{ kind: 'text', name: sig, pages: 0, data }])
+  await update(id, null, (d) => void (d.body.files = [...d.body.files.filter((f) => f.kind !== 'text'), ref]))
+}
+
 export const startWork = (id: string) => update(id, 'Traitement commencé', (d) => void (d.state = 'encours'))
 export const markTreated = (id: string) =>
   update(id, 'Marqué comme traité', (d) => {
@@ -270,9 +278,13 @@ export async function purgeExpired(now = Date.now()) {
 }
 
 // ── Lecture des fichiers, avec un petit cache en mémoire ───────────────────
+/** Mots des documents ouverts à la recherche. Effacés de la mémoire en même temps que le reste au verrouillage. */
+export interface PageText { key: string; raw: string; low: string }
+export const words = new Map<string, { sig: string; pages: PageText[] }>()
 const cache = new Map<string, { docId: string; bytes: Bytes }>()
 const CACHE_MAX = 80 * 1024 * 1024
 export function dropCache(docId: string) {
+  words.delete(docId)
   for (const [k, v] of cache) if (v.docId === docId) cache.delete(k)
 }
 let fetchRemote: (fileId: string) => Promise<Bytes> = () => Promise.reject(new Error('Fichier pas encore récupéré. Connectez-vous à Internet.'))
@@ -298,19 +310,44 @@ export async function readFile(docId: string, fileId: string): Promise<Bytes> {
 }
 
 // ── Recherche ──────────────────────────────────────────────────────────────
-const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
+export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 export const frDate = (iso: string) => iso.split('-').reverse().join('/')
-export interface Query { text: string; state?: State; category?: string; from?: string; to?: string }
+export interface Query { text: string; state?: State; space?: 'public' | 'prive'; category?: string; color?: string; from?: string; to?: string; by?: 'arrived' | 'treated' }
+export interface Hit { doc: Doc; page?: number; count?: number; before?: string; match?: string; after?: string }
+const localDay = (t: number) => { const d = new Date(t); return new Date(t - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10) }
+/** Les mots séparés doivent tous être présents ; entre guillemets, l'expression doit être exacte. */
+export const terms = (text: string) => [...fold(text.normalize('NFC')).matchAll(/["«“]\s*([^"»”]+?)\s*["»”]|([^\s"«»“”]+)/g)].map((m) => (m[1] ?? m[2]).replace(/\s+/g, ' '))
 /** Verrouillé, un dossier privé n'est trouvé que par son numéro, sa date ou son état, jamais par son titre. */
-export function search(list: Doc[], q: Query): Doc[] {
-  const words = fold(q.text).split(/\s+/).filter(Boolean)
-  return list.filter((d) => {
-    if (d.deletedAt) return false
-    if (q.state && d.state !== q.state) return false
-    if (q.category && d.body?.category !== q.category) return false
-    if (q.from && d.arrivedAt < q.from) return false
-    if (q.to && d.arrivedAt > q.to) return false
-    const hay = fold([d.num, frDate(d.arrivedAt), d.arrivedAt, STATE_LABEL[d.state], d.body?.title, d.body?.sender, d.body?.category].join(' '))
-    return words.every((w) => hay.includes(w))
+export function search(list: Doc[], q: Query): Hit[] {
+  const need = terms(q.text)
+  return list.flatMap((d): Hit[] => {
+    if (d.deletedAt) return []
+    if (q.space && d.space !== q.space) return []
+    if (q.color && d.body?.color !== q.color) return []
+    if (q.state && d.state !== q.state) return []
+    if (q.category && d.body?.category !== q.category) return []
+    const day = q.by === 'treated' ? (d.treatedAt ? localDay(d.treatedAt) : '') : d.arrivedAt
+    if ((q.from || q.to) && !day) return []
+    if (q.from && day < q.from) return []
+    if (q.to && day > q.to) return []
+    const hay = fold([d.num, frDate(d.arrivedAt), d.arrivedAt, STATE_LABEL[d.state], d.body?.title, d.body?.sender, d.body?.category, d.body?.note,
+      ...Object.values(d.body?.annots ?? {}).flatMap((a) => a.notes.map((n) => n.text))].join(' '))
+    const inside = need.filter((w) => !hay.includes(w))
+    const pages = d.body ? (words.get(d.id)?.pages ?? []) : []
+    if (!inside.every((w) => pages.some((p) => p.low.includes(w)))) return []
+    // Montre la page qui réunit le plus de mots cherchés.
+    const looked = inside.length ? inside : need
+    let best = -1, score = 0, count = 0
+    pages.forEach((p, i) => {
+      const n = looked.filter((w) => p.low.includes(w)).length
+      if (n) count++
+      if (n > score) { score = n; best = i }
+    })
+    if (best < 0) return [{ doc: d }]
+    const p = pages[best]
+    const w = looked.find((x) => p.low.includes(x))!
+    const at = p.low.indexOf(w)
+    const start = Math.max(0, p.raw.lastIndexOf(' ', Math.max(0, at - 40)) + 1)
+    return [{ doc: d, page: best, count, before: (start ? '…' : '') + p.raw.slice(start, at), match: p.raw.slice(at, at + w.length), after: p.raw.slice(at + w.length, at + w.length + 70) + '…' }]
   })
 }

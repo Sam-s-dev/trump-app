@@ -79,6 +79,10 @@ input[role=switch]:checked { background: var(--ac) } input[role=switch]:checked:
 .swatches { display: flex; gap: 10px; margin-top: 8px } .swatches button { width: 46px; height: 46px; border-radius: var(--r); color: #fff; display: grid; place-items: center }
 .find { position: relative; margin-bottom: 16px } .find svg { position: absolute; left: 14px; top: 14px; color: var(--mu) } .find input { padding-left: 46px !important }
 
+.scrollx { flex-wrap: nowrap; overflow-x: auto; margin: -4px -20px 4px; padding: 2px 20px; scrollbar-width: none } .scrollx::-webkit-scrollbar { display: none } .scrollx button { flex: none }
+.filters { min-height: 52px; margin-bottom: 14px } .count { margin: 14px 0 0; min-height: 22px } .grow { animation: tin .25s var(--ease) }
+.hit { display: block; width: 100%; padding: 10px 12px; margin: 8px 0 10px; background: var(--tint); border-radius: var(--r); font-size: 14px; color: var(--mu) } .hit b { color: var(--ink); font-weight: 600 } .hit span { display: block; color: var(--ink); margin-top: 2px; overflow-wrap: anywhere } mark { background: #cfdcd5; color: inherit; border-radius: 2px; padding: 0 1px }
+
 .cover { position: relative; height: 190px; width: 100%; border-radius: var(--r); background: var(--c); color: #fff; padding: 20px 20px 18px 28px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: inset 10px 0 0 #0003 }
 .cover strong { font: 600 24px/1.15 var(--serif); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere }
 .cover > span:not(.st) { max-width: 52% }
@@ -102,6 +106,7 @@ dl { margin: 0 } dl div { display: flex; justify-content: space-between; gap: 16
 .auth { overflow-y: auto; padding: calc(var(--st) + 12px) 24px calc(var(--sb) + 24px); display: block }
 .loginimg { display: block; width: min(300px, 74%, 36vh); margin: 0 auto; animation: arrive .7s var(--ease) }
 .auth form { max-width: 420px; margin: 0 auto } .auth h1 { font-size: 34px; margin: 0 0 8px }
+.pitch { margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--li); text-wrap: pretty }
 .links { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: 10px }
 @keyframes arrive { from { opacity: 0; transform: translateY(16px) scale(.96) } }
 .onb { padding-top: calc(var(--st) + 40px) } .code { font: 600 21px/1.7 ui-monospace, monospace; text-align: center; background: var(--tint); border-radius: var(--r); padding: 18px 10px; word-spacing: 100vw; user-select: text; -webkit-user-select: text }

@@ -9,20 +9,20 @@ const INKS = ['#1a201e', '#21392f', '#2b3a52', '#6b2f38']
 const PAPERS = ['#f1efe3', '#e3ebe6', '#e4e8ee', '#efe5e5']
 const EMPTY: Annot = { notes: [], strokes: [] }
 
-export function BookScreen({ id }: { id: string }) {
+export function BookScreen({ id, page }: { id: string; page?: number }) {
   const doc = useDocs().find((d) => d.id === id)
   if (!doc) return null
   if (!doc.body) return <><Top title={doc.num} onBack={nav.back} /><Locked /></>
-  return <Reader doc={doc as Doc & { body: NonNullable<Doc['body']> }} />
+  return <Reader doc={doc as Doc & { body: NonNullable<Doc['body']> }} page={page} />
 }
 
-function Reader({ doc }: { doc: Doc & { body: NonNullable<Doc['body']> } }) {
+function Reader({ doc, page }: { doc: Doc & { body: NonNullable<Doc['body']> }; page?: number }) {
   const pages = useMemo(() => pagesOf(doc.body), [doc.body.files])
   const N = pages.length
   const book = useMemo(() => new OpenBook(doc.id), [doc.id])
   useEffect(() => () => book.close(), [book])
 
-  const [cur, setCur] = useState(() => Math.min(doc.body.lastPage, Math.max(0, N - 1)))
+  const [cur, setCur] = useState(() => Math.min(page ?? doc.body.lastPage, Math.max(0, N - 1)))
   const [full, setFull] = useState(false)
   const [tool, setTool] = useState<Tool | null>(null)
   const [annotate, setAnnotate] = useState(false)

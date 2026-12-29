@@ -45,7 +45,7 @@ export const goBack = () => {
 // ── Navigation ─────────────────────────────────────────────────────────────
 export type Route =
   | { n: 'home' } | { n: 'list'; kind: 'arrive' | 'encours' | 'traite' } | { n: 'public' } | { n: 'prive' } | { n: 'search' } | { n: 'trash' } | { n: 'settings' }
-  | { n: 'doc'; id: string } | { n: 'edit'; id: string } | { n: 'book'; id: string } | { n: 'add'; id?: string; start: 'scan' | 'import' }
+  | { n: 'doc'; id: string } | { n: 'edit'; id: string } | { n: 'book'; id: string; page?: number } | { n: 'add'; id?: string; start: 'scan' | 'import' }
 export type Entry = Route & { key: number }
 let nextKey = 1
 let stack: Entry[] = [{ n: 'home', key: 0 }]

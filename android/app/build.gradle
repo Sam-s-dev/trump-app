@@ -22,8 +22,23 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // Clé de signature hors du dépôt : android/keystore.properties
+    def signFile = rootProject.file('keystore.properties')
+    if (signFile.exists()) {
+        def k = new Properties()
+        signFile.withInputStream { k.load(it) }
+        signingConfigs {
+            release {
+                storeFile file(k.storeFile)
+                storePassword k.password
+                keyAlias 'warnox'
+                keyPassword k.password
+            }
+        }
+    }
     buildTypes {
         release {
+            if (signFile.exists()) signingConfig signingConfigs.release
             minifyEnabled true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
@@ -36,6 +51,8 @@ dependencies {
     implementation "androidx.coordinatorlayout:coordinatorlayout:$androidxCoordinatorLayoutVersion"
     implementation "androidx.core:core-splashscreen:$coreSplashScreenVersion"
     implementation project(':capacitor-android')
+    implementation 'androidx.biometric:biometric:1.1.0'
+    implementation 'com.google.android.gms:play-services-mlkit-document-scanner:16.0.0'
     testImplementation "junit:junit:$junitVersion"
     androidTestImplementation "androidx.test.ext:junit:$androidxJunitVersion"
     androidTestImplementation "androidx.test.espresso:espresso-core:$androidxEspressoCoreVersion"
