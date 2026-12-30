@@ -103,6 +103,7 @@ export async function start() {
   const known = new Set(await db.docs.toCollection().primaryKeys())
   await db.files.filter((f) => !known.has(f.docId)).delete()
   await purgeExpired()
+  for (const d of docs) if (d.remindAt && d.remindAt > Date.now()) void syncReminder(d)
 }
 onLockChange(() => {
   epoch++

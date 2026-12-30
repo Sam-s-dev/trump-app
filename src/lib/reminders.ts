@@ -10,7 +10,14 @@ export async function askReminderPermission(): Promise<boolean> {
 }
 
 /** Aligne la notification sur l'état du dossier. Un dossier privé n'affiche jamais son titre. */
-export async function syncReminder(d: Doc) {
+export function syncReminder(d: Doc): Promise<void> {
+  // L'un après l'autre : une ancienne programmation ne doit pas passer après une annulation.
+  return (queue = queue.then(() => apply(d)))
+}
+
+let queue: Promise<void> = Promise.resolve()
+
+async function apply(d: Doc) {
   if (!isNative) return
   try {
     await LocalNotifications.cancel({ notifications: [{ id: idOf(d.id) }] })

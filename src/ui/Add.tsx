@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { nativeScan } from '../lib/native'
+import { isNative, nativeScan } from '../lib/native'
 import { importFile, importImage, prepareText, straighten, type Quad } from '../lib/pages'
 import { addFiles, allDocs, createDoc, getDoc, update, useDocs, type Fiche, type NewFile } from '../lib/store'
 import { attempt, Btn, COLORS, Icon, IconBtn, isoToday, nav, toast, Top, useBack } from './kit'
@@ -73,7 +73,8 @@ export function AddScreen({ id, start }: { id?: string; start: 'scan' | 'import'
       {inputs}
       <div className="main">
         <div className="two">
-          <Btn n="scan" onClick={() => void scan()} disabled={busy}>Scanner</Btn>
+          {isNative && <Btn n="scan" onClick={() => void scan()} disabled={busy}>Scanner</Btn>}
+          <Btn n="camera" onClick={() => cam.current?.click()} disabled={busy}>Photo</Btn>
           <Btn n="import" onClick={() => pick.current?.click()} disabled={busy}>Importer</Btn>
         </div>
         <p className="soft">Photos, PDF ou Word (.docx).{items.some((i) => i.f.kind === 'image') && ' Touchez une photo pour la recadrer.'}</p>

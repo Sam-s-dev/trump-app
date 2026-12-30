@@ -61,6 +61,7 @@ p { margin: 0 0 12px } .soft { color: var(--mu); font-size: 15px } .center { tex
 .btn.p { background: var(--ac); border-color: var(--ac); color: #fff } .btn.quiet { border-color: transparent } .btn.danger { color: var(--danger); border-color: #dccacc }
 .link { color: var(--ac); font-weight: 550; min-height: 44px; padding: 0 4px; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1px }
 .two { display: flex; gap: 10px } .two > * { flex: 1 }
+.two > .btn { padding-inline: 8px; gap: 7px }
 .foot { flex: none; padding: 4px 20px calc(var(--sb) + 14px); border-top: 1px solid var(--li); background: #fff }
 .empty { text-align: center; color: var(--mu); padding: 40px 20px } .empty svg { margin: 0 auto 12px }
 
@@ -105,6 +106,7 @@ dl { margin: 0 } dl div { display: flex; justify-content: space-between; gap: 16
 /* Connexion */
 .auth { overflow-y: auto; padding: calc(var(--st) + 12px) 24px calc(var(--sb) + 24px); display: block }
 .loginimg { display: block; width: min(300px, 74%, 36vh); margin: 0 auto; animation: arrive .7s var(--ease) }
+@media (max-height: 560px) { .auth .pitch, .auth .loginimg { display: none } } /* clavier ouvert */
 .auth form { max-width: 420px; margin: 0 auto } .auth h1 { font-size: 34px; margin: 0 0 8px }
 .pitch { margin-bottom: 18px; padding-bottom: 18px; border-bottom: 1px solid var(--li); text-wrap: pretty }
 .links { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: 10px }

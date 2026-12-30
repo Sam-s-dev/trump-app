@@ -43,4 +43,6 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
+    <!-- Rappels à l'heure dite, comme un agenda -->
+    <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
 </manifest>

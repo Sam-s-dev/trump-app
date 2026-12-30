@@ -25,6 +25,8 @@ import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
+import com.google.android.gms.common.moduleinstall.ModuleInstall;
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanner;
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions;
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanning;
 import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult;
@@ -72,6 +74,7 @@ public class WarnoxPlugin extends Plugin {
             }
             call.resolve(new JSObject().put("pages", pages));
         });
+        fetchScanner();
     }
 
     private SharedPreferences prefs() {
@@ -261,20 +264,47 @@ public class WarnoxPlugin extends Plugin {
 
     // ── Scanner ─────────────────────────────────────────────────────────────
 
+    private static GmsDocumentScanner scannerClient() {
+        return GmsDocumentScanning.getClient(
+            new GmsDocumentScannerOptions.Builder()
+                .setGalleryImportAllowed(false)
+                .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
+                .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+                .build()
+        );
+    }
+
+    /** Fait télécharger le scanner par Google Play en arrière-plan, pour qu'il soit prêt même hors ligne. */
+    private void fetchScanner() {
+        try {
+            ModuleInstall.getClient(getContext()).deferredInstall(scannerClient());
+        } catch (RuntimeException ignored) {} // téléphone sans services Google : l'appareil photo prend le relais
+    }
+
     @PluginMethod
     public void scan(PluginCall call) {
-        GmsDocumentScannerOptions options = new GmsDocumentScannerOptions.Builder()
-            .setGalleryImportAllowed(false)
-            .setResultFormats(GmsDocumentScannerOptions.RESULT_FORMAT_JPEG)
-            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-            .build();
-        GmsDocumentScanning.getClient(options)
-            .getStartScanIntent(getActivity())
-            .addOnSuccessListener((sender) -> {
-                scanCall = call;
-                scanner.launch(new IntentSenderRequest.Builder(sender).build());
-            })
-            .addOnFailureListener((e) -> call.reject("Scanner indisponible.", "UNAVAILABLE", e));
+        try {
+            GmsDocumentScanner client = scannerClient();
+            ModuleInstall.getClient(getContext())
+                .areModulesAvailable(client)
+                .addOnFailureListener((e) -> call.reject("Scanner indisponible.", "UNAVAILABLE", e))
+                .addOnSuccessListener((r) -> {
+                    if (!r.areModulesAvailable()) {
+                        fetchScanner();
+                        call.reject("Scanner pas encore téléchargé.", "UNAVAILABLE");
+                        return;
+                    }
+                    client
+                        .getStartScanIntent(getActivity())
+                        .addOnFailureListener((e) -> call.reject("Scanner indisponible.", "UNAVAILABLE", e))
+                        .addOnSuccessListener((sender) -> {
+                            scanCall = call;
+                            scanner.launch(new IntentSenderRequest.Builder(sender).build());
+                        });
+                });
+        } catch (RuntimeException e) {
+            call.reject("Scanner indisponible.", "UNAVAILABLE", e);
+        }
     }
 
     @PluginMethod
